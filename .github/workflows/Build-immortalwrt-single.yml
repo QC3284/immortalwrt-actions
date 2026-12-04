@@ -243,6 +243,13 @@ jobs:
           echo "${{ inputs.device }} $(date +%Y%m%d%H%M%S) ${{ github.run_id }}" > files/etc/firmware-build-info
           bash ${{ github.workspace }}/script/prefetch-download.sh
 
+      - name: 安装 Rust 预编译工具链 (Install Prebuilt Rust Toolchain)
+        # 上游 rust 包从 ci-artifacts.rust-lang.org 下载 LLVM 快照，1.96.0 的快照已被清理 (404)。
+        # 改用 static.rust-lang.org 官方预编译包：脚本按 .config 目标架构下载并校验 sha256，
+        # 幂等替换 feeds rust 包的 Host/Compile；feeds 结构不符会显式失败而不是静默回落。
+        run: |
+          bash ${{ github.workspace }}/script/install-prebuilt-rust.sh "${{ env.OPENWRT_DIR }}"
+
       - name: 编译固件 (Compile Firmware)
         id: compile
         working-directory: ${{ env.OPENWRT_DIR }}

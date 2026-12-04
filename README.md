@@ -60,6 +60,7 @@
 2. **prepare**：读取 `config/immortalwrt-mt798x-enable-configs.txt` 中启用的设备，在 `config/immortalwrt-mt798x/` 中按文件名时间戳自动选取每个设备最新的 `.config`，生成编译矩阵
 3. **compile**（矩阵并行，每设备独立 job）：
    - 执行 DIY 脚本注入第三方插件（可由 `config/immortalwrt-diy-control.txt` 按设备控制），更新并安装 feeds
+   - 运行 `script/install-prebuilt-rust.sh` 把 feeds 中 rust 包的 `Host/Compile` 换成 Rust 官方预编译工具链并校验 sha256（上游 1.96.0 的 LLVM 快照已从 ci-artifacts.rust-lang.org 删除，原流程会 404）
    - 打入 `files/etc/uci-defaults/99-custom.sh`（首次启动自动执行，见下文 uci-defaults）
    - 先 `make -j$(nproc)` 编译，失败自动回退 `make -j1 V=s` 定位错误
    - **成功**：打包 bin 目录 (bin.7z)，生成 `sha256sums.txt` 和 `build-info.txt`（含源码分支/提交等溯源信息），上传 Artifact 并发布 Release
@@ -94,6 +95,7 @@
     ├── selftest-validate.sh        # 自测 Validate.yml 的配置校验步骤 (CI 中执行)
     ├── selftest-build-guards.sh    # 自测 Build 工作流的静默失败护栏 (CI 中执行)
     ├── immortalwrt-uci-defaults.sh    # uci-defaults: LAN IP, SSH 切换, mirrors.sh
+    ├── install-prebuilt-rust.sh      # 用 Rust 官方预编译包替换 rust 包 Host/Compile (绕过上游 LLVM 快照 404)
     └── prefetch-download.sh          # 预下载依赖并清理残缺包 (编译前调用)
 ```
 

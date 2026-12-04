@@ -61,6 +61,7 @@ Select `Build-immortalwrt-single.yml` → Run workflow in the Actions tab:
 3. **compile** (matrix, one job per device):
    - Pulls source code and switches branch via `script/immortalwrt-switch-branch.sh` using `config/immortalwrt-device-branch.txt` (falls back to `config/immortalwrt-default-branch.txt`, defaulting to `25.12`)
    - Runs DIY scripts to inject third-party packages (controlled per device by `config/immortalwrt-diy-control.txt`), updates and installs feeds
+   - Runs `script/install-prebuilt-rust.sh` to replace the feeds rust package's `Host/Compile` with Rust's official prebuilt toolchain (sha256-verified), because the upstream 1.96.0 LLVM snapshot was removed from ci-artifacts.rust-lang.org (the original flow returns 404)
    - Copies `files/etc/uci-defaults/99-custom.sh` for first-boot auto-configuration (see uci-defaults below)
    - Compiles with `make -j$(nproc)`, falling back to `make -j1 V=s` on failure for detailed diagnostics
    - **Success**: Packages bin directory (bin.7z), generates `sha256sums.txt` and `build-info.txt` (with source branch/commit traceability), uploads Artifact and creates Release
@@ -95,6 +96,7 @@ Select `Build-immortalwrt-single.yml` → Run workflow in the Actions tab:
     ├── selftest-validate.sh        # Self-test for the config validation steps (runs in CI)
     ├── selftest-build-guards.sh    # Self-test for the build workflows' silent-failure guards (runs in CI)
     ├── immortalwrt-uci-defaults.sh   # uci-defaults: LAN IP, SSH migration, mirrors.sh
+    ├── install-prebuilt-rust.sh      # Replace the rust package Host/Compile with Rust's official prebuilt toolchain (bypasses upstream LLVM 404)
     └── prefetch-download.sh          # Pre-download dependencies, clean incomplete files (called before compilation)
 ```
 
