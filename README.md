@@ -190,6 +190,8 @@ https://github.com/QC3284/immortalwrt-actions/releases/download/ota-channel/mani
 
 `ota-channel` 是清理动作的保留关键字（`releases_keep_keyword: ota-channel`），不会被「清理旧正式 Release」删除。若该 Release 不存在，工作流会自动创建；清单按设备名覆盖写入（`gh release upload --clobber`），文件名必须与插件识别出的设备名一致。
 
+`ota-channel` 以 prerelease 形式创建，不会成为仓库的「最新 Release」，也不参与固件版本的展示排序。
+
 ### 自定义 uci-defaults 配置
 
 编辑 `script/immortalwrt-uci-defaults.sh` 顶部的 `LAN_IP` 变量可修改默认管理地址。mirrors.sh 的镜像源列表可在脚本的 `select_mirror()` 函数中增删。

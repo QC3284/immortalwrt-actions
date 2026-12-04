@@ -191,6 +191,8 @@ The device-side plugin fetches only this fixed file — no Actions enumeration, 
 
 `ota-channel` is protected from the old-release cleanup by `releases_keep_keyword: ota-channel`. The workflow creates the release if missing and overwrites each device's manifest with `gh release upload --clobber`; the file name must match the device name the plugin derives.
 
+`ota-channel` is created as a prerelease, so it never becomes the repository's "Latest" release or affects firmware release ordering.
+
 ### Custom uci-defaults Configuration
 
 Edit the `LAN_IP` variable at the top of `script/immortalwrt-uci-defaults.sh` to change the default LAN address. Mirror sources in `mirrors.sh` can be modified in the `select_mirror()` function.
