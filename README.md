@@ -63,7 +63,7 @@
    - 运行 `script/install-prebuilt-rust.sh` 把 feeds 中 rust 包的 `Host/Compile` 换成 Rust 官方预编译工具链并校验 sha256（上游 1.96.0 的 LLVM 快照已从 ci-artifacts.rust-lang.org 删除，原流程会 404）
    - 打入 `files/etc/uci-defaults/99-custom.sh`（首次启动自动执行，见下文 uci-defaults）
    - 先 `make -j$(nproc)` 编译，失败自动回退 `make -j1 V=s` 定位错误
-   - **成功**：打包 bin 目录 (bin.7z)，生成 `sha256sums.txt` 和 `build-info.txt`（含源码分支/提交等溯源信息），上传 Artifact 并发布 Release
+   - **成功**：打包 bin 目录 (bin.7z)，生成 `sha256sums.txt` 和 `build-info.txt`（含源码分支/提交等溯源信息），上传 Artifact 并发布 Release；随后把该设备的 `manifest-<设备名>.json` 更新到固定 `ota-channel` Release
    - **失败**：提取关键错误生成 `error_report.md`（输出到 Step Summary），上传日志并创建草稿 Release
    - 支持 `concurrency` 控制：定时触发时自动取消未完成的旧执行，手动触发不受影响
    - `dl` 依赖包目录与 ccache 编译缓存接入 actions/cache：均按哈希校验（文件哈希 / 预处理内容哈希），上游更新自动失效重取，不会产生陈旧固件
@@ -94,6 +94,8 @@
     ├── setup-device.sh             # 一键接入设备配置 (命名/启用/分支/DIY)
     ├── selftest-validate.sh        # 自测 Validate.yml 的配置校验步骤 (CI 中执行)
     ├── selftest-build-guards.sh    # 自测 Build 工作流的静默失败护栏 (CI 中执行)
+    ├── selftest-ota-manifest.sh    # 自测 OTA 清单生成器 (CI 中执行)
+    ├── gen-ota-manifest.py         # 生成 ota-channel 中的 per-device OTA 清单
     ├── immortalwrt-uci-defaults.sh    # uci-defaults: LAN IP, SSH 切换, mirrors.sh
     ├── install-prebuilt-rust.sh      # 用 Rust 官方预编译包替换 rust 包 Host/Compile (绕过上游 LLVM 快照 404)
     └── prefetch-download.sh          # 预下载依赖并清理残缺包 (编译前调用)
@@ -123,6 +125,12 @@
 从两个 Build 工作流抽取「生成编译矩阵」「校验本次运行产物」以及 `immortalwrt-actions-diy2.sh` 的原文，跑 22 项检查：空启用列表、部分/全部启用设备缺配置、正常出矩阵、Release 齐全 / 少一台 / 只有日志 / 属其他 run_id、OpenClash 与 Argon 版本覆盖成功 / 版本不符 / 缺 overlay 源。另用哨兵断言关键错误文案仍在脚本里，防止护栏被删或改名后场景矩阵「无步骤可跑」而假绿。
 
 护栏要堵的正是三种静默成功：① 启用设备缺配置时矩阵为空，compile 与 summarize 都被 `if` 跳过，整次运行 0 秒结束且绿色；② 编译报成功但没有输出目录或没有固件文件，Release 仍会被创建（只挂 `bin.7z` 与日志）；③ 全部设备 job 成功但某台设备的 Release 缺失或没有固件资产。现在 ①③ 直接 `::error::` 退出，② 在打包阶段失败，③ 在 summarize 阶段逐台核对 run_id 与资产后缀。
+
+### OTA 清单自测 (selftest-ota-manifest.sh)
+
+- 运行：`bash script/selftest-ota-manifest.sh`（CI 的 Validate 工作流会自动执行）
+
+对 `script/gen-ota-manifest.py` 跑 11 项检查：合法输入必须产出字段齐全、URL 指向对应 Release、`sha256`/`size` 与资产一致的 JSON；非法设备名、`run_id` 与 tag 不一致、tag 不属于该设备、缺少时间戳、仓库名不合法、资产目录不存在、多个 sysupgrade 资产、非法镜像文件名都必须非 0 退出。插件只相信这份清单，生成器一旦放行非法值，错误地址或校验值会直接推到设备端。
 
 ### 新增/更新设备配置
 
@@ -162,11 +170,25 @@ glinet_gl-mt3600be false
 | luci-theme-proton2025 | `ChesterGoodiny/luci-theme-proton2025` | 主题 |
 | luci-theme-argon | `jerrykuku/luci-theme-argon` (v3.2.0) | 主题——feed 仍为 3.1.4，按 tag 拷出后整目录替换 |
 | luci-app-run | `wukongdaily/luci-app-run` | 运行工具 |
-| luci-app-online-upgrade | `QC3284/luci-app-online-upgrade` (v2.0.0) | 固件在线升级——已适配本项目多设备 Release 列表匹配 |
+| luci-app-online-upgrade | `QC3284/luci-app-online-upgrade` (v2.1.0) | 固件在线升级——读取 `ota-channel` 的设备清单，只做 check / download / flash |
 
 > **OpenClash 版本策略**：不随 feeds 自带版本编译。每次构建分别探测上游 `master`（稳定）与 `dev`（测试）两条线的 `PKG_VERSION`，取更高者强制替换；两条线都取不到时构建直接失败，不会静默回退到 feeds 旧版。实际使用的版本会写入 Release 资产中的 `build-info.txt` 与 Actions 运行摘要。
 
 > **Argon 版本策略**：不随 feeds 自带版本编译。构建时克隆上游 release tag（当前 `v3.2.0`）并整目录替换 feeds 中的 `luci-theme-argon`；克隆失败、目录结构异常或 `PKG_VERSION` 与预期不符时构建直接失败。上游发新 release 后，修改 `script/immortalwrt-actions-diy1.sh` 中的 `ARGON_TAG` 与 `ARGON_EXPECTED_VER` 即可升级。
+
+### OTA 更新清单 (ota-channel)
+
+每台设备构建成功并发布正式 Release 后，工作流会调用 `script/gen-ota-manifest.py` 生成 `manifest-<设备名>.json`，上传到固定 tag `ota-channel` 的 Release：
+
+```text
+https://github.com/QC3284/immortalwrt-actions/releases/download/ota-channel/manifest-<设备名>.json
+```
+
+清单字段：`schema`（当前为 1）、`device`、`tag`、`run_id`、`build_ts`、`image`、`url`、`sha256`、`size`。其中 `tag` 是本次正式 Release 的 tag，`url` 指向该 Release 里的 sysupgrade 固件，`sha256`/`size` 由生成器直接对固件文件计算。
+
+设备端插件只请求这一个固定文件，不再枚举 GitHub Actions、Release HTML 或 GitHub API；因此不需要 token，也不受未认证 API 60 次/小时的限制。插件会先比较 `run_id`（与本地 `/etc/firmware-build-info` 的第 3 字段一致即视为同一构建），本地缺少 run_id 时才回退比较时间戳。
+
+`ota-channel` 是清理动作的保留关键字（`releases_keep_keyword: ota-channel`），不会被「清理旧正式 Release」删除。若该 Release 不存在，工作流会自动创建；清单按设备名覆盖写入（`gh release upload --clobber`），文件名必须与插件识别出的设备名一致。
 
 ### 自定义 uci-defaults 配置
 
@@ -191,10 +213,9 @@ glinet_gl-mt3600be false
 5. **luci-app-quickfile 检测**：如已安装，自动配置 nginx UCI 并重启 nginx，未安装则静默跳过
 6. **wget HSTS 初始化**：检查 `/root/.wget-hsts`，不存在则自动创建，避免 wget https 下载异常
 7. **luci-app-online-upgrade 检测**：如已安装，自动启用在线升级功能
-   - 通过 `online-upgrade.sh check` 检测 GitHub Releases 中是否有设备对应的新固件
-   - 根据 IP 自动判断国内/海外网络（国内强制启用下载代理 `ghfast.top`）
-   - 升级前自动备份配置，通过 `sysupgrade -f` 恢复
-   - 固件查找方式：从 Release 列表中按设备名前缀自动匹配最新 tag，无需手动配置
+   - 通过 `online-upgrade.sh check` 读取固定 `ota-channel` 清单，而不是搜索 Release 列表
+   - 下载后校验 `size`、`sha256` 与 `sysupgrade -T`，再调用 `sysupgrade` 刷写
+   - 是否保留配置由 `sysupgrade` 自身处理（默认保留，关闭时使用 `-n`），插件不再手工备份/恢复
 
 ## 固件默认信息 (ImmortalWrt)
 

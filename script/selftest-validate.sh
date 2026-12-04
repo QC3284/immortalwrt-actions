@@ -243,26 +243,36 @@ check_keep_latest "$REPO_DIR/.github/workflows/Build-immortalwrt-single.yml" 1
 # 且额度不超过上限。该动作 releases_keep_latest 默认 90, 一旦步骤被删或
 # 输入被漏掉, 仓库体积会无上限增长。
 check_formal_cleanup() { # $1=workflow 文件 $2=允许的最大保留额度
-  local file="$1" cap="$2" value
-  value=$(python3 - "$file" <<'PY'
+  local file="$1" cap="$2" value keyword raw
+  raw=$(python3 - "$file" <<'PY'
 import sys
 
 lines = open(sys.argv[1], encoding="utf-8").read().splitlines()
-step, in_step, value = "", False, ""
+step, in_step, value, keyword = "", False, "", ""
 for line in lines:
     if line.startswith("      - name:"):
         if in_step and "清理旧正式" in step and value:
             break
-        step, in_step, value = line.split("- name:", 1)[1].strip(), True, ""
+        step, in_step, value, keyword = line.split("- name:", 1)[1].strip(), True, "", ""
     elif in_step and line.lstrip().startswith("releases_keep_latest:"):
         value = line.split("releases_keep_latest:", 1)[1].strip()
+    elif in_step and line.lstrip().startswith("releases_keep_keyword:"):
+        keyword = line.split("releases_keep_keyword:", 1)[1].strip()
 if in_step and "清理旧正式" in step and value:
-    print(value)
+    print("%s|%s" % (value, keyword))
 PY
 )
+  value=${raw%%|*}
+  keyword=${raw#*|}
   if [ -z "$value" ]; then
     FAILED=$((FAILED + 1))
     printf '  ❌ %-46s %s 内没有正式 Release 清理步骤\n' "正式 Release 保留额度 (不变量)" "$(basename "$file")"
+    return
+  fi
+  if [ "$keyword" != "ota-channel" ]; then
+    FAILED=$((FAILED + 1))
+    printf '  ❌ %-46s %s: 未保留 ota-channel (keyword=%s)\n' \
+      "正式 Release 保留额度 (不变量)" "$(basename "$file")" "${keyword:-<空>}"
     return
   fi
   if [ "$value" -le "$cap" ]; then

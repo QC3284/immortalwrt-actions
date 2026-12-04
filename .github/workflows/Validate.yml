@@ -250,6 +250,11 @@ jobs:
         # 步骤的 run 原文, 用假 gh 与临时目录跑场景矩阵, 并断言关键错误文案仍在。
         run: bash script/selftest-build-guards.sh
 
+      - name: OTA 清单生成自测 (Self-test OTA Manifest)
+        # 插件只相信 manifest 中的 device/tag/url/sha256/size; 生成器放行非法输入
+        # 会把错误固件地址或校验值推到设备端, 所以在 CI 里同时验证成功与失败路径。
+        run: bash script/selftest-ota-manifest.sh
+
       - name: ShellCheck (静态分析 Shell 脚本)
         # 固定到 commit SHA: 上游 2024-06 后未再更新，@master 为浮动引用
         uses: ludeeus/action-shellcheck@00b27aa7cb85167568cb48a3838b75f4265f2bca

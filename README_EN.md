@@ -64,7 +64,7 @@ Select `Build-immortalwrt-single.yml` → Run workflow in the Actions tab:
    - Runs `script/install-prebuilt-rust.sh` to replace the feeds rust package's `Host/Compile` with Rust's official prebuilt toolchain (sha256-verified), because the upstream 1.96.0 LLVM snapshot was removed from ci-artifacts.rust-lang.org (the original flow returns 404)
    - Copies `files/etc/uci-defaults/99-custom.sh` for first-boot auto-configuration (see uci-defaults below)
    - Compiles with `make -j$(nproc)`, falling back to `make -j1 V=s` on failure for detailed diagnostics
-   - **Success**: Packages bin directory (bin.7z), generates `sha256sums.txt` and `build-info.txt` (with source branch/commit traceability), uploads Artifact and creates Release
+   - **Success**: Packages bin directory (bin.7z), generates `sha256sums.txt` and `build-info.txt` (with source branch/commit traceability), uploads Artifact and creates Release; then updates that device's `manifest-<device>.json` in the fixed `ota-channel` release
    - **Failure**: Extracts key errors into `error_report.md` (visible in Step Summary), uploads logs and creates a draft Release
    - Concurrency control: automatically cancels stale in-progress runs on schedule, manual triggers unaffected
    - The `dl` download directory and the ccache compilation cache use actions/cache: both are hash-verified (file hashes / preprocessed content hashes), so upstream updates invalidate and refetch automatically — no stale firmware
@@ -95,6 +95,8 @@ Select `Build-immortalwrt-single.yml` → Run workflow in the Actions tab:
     ├── setup-device.sh             # One-click device setup (naming/enable/branch/DIY)
     ├── selftest-validate.sh        # Self-test for the config validation steps (runs in CI)
     ├── selftest-build-guards.sh    # Self-test for the build workflows' silent-failure guards (runs in CI)
+    ├── selftest-ota-manifest.sh    # Self-test for the OTA manifest generator (runs in CI)
+    ├── gen-ota-manifest.py         # Generates the per-device OTA manifest in ota-channel
     ├── immortalwrt-uci-defaults.sh   # uci-defaults: LAN IP, SSH migration, mirrors.sh
     ├── install-prebuilt-rust.sh      # Replace the rust package Host/Compile with Rust's official prebuilt toolchain (bypasses upstream LLVM 404)
     └── prefetch-download.sh          # Pre-download dependencies, clean incomplete files (called before compilation)
@@ -124,6 +126,12 @@ Why it exists: when such a check breaks, the symptom is a false green — the pu
 It extracts the real scripts of the "generate build matrix" and "verify build artifacts" steps plus `immortalwrt-actions-diy2.sh` from the two build workflows and replays a 22-check matrix: empty enable list, some/all enabled devices missing configs, a healthy matrix, releases complete / one missing / logs only / other run_id, and OpenClash / Argon overlay success / version mismatch / missing overlay. Sentinels assert the key error strings are still present, so removing or renaming a guard cannot pass silently.
 
 The guards close three false-green paths: (1) enabled device without a config makes the matrix empty, so `compile` and `summarize` are both skipped and the whole run ends green in 0 seconds; (2) the build reports success but produced no output directory or no firmware files, and a Release is still created with only `bin.7z` and logs; (3) every device job succeeds yet a release is missing or has no firmware assets. (1) and (3) now exit with `::error::`, (2) fails during packaging, and (3) is cross-checked per device in `summarize`.
+
+### Self-Test for the OTA Manifest (selftest-ota-manifest.sh)
+
+- Run: `bash script/selftest-ota-manifest.sh` (the Validate workflow runs it automatically)
+
+Runs 11 checks against `script/gen-ota-manifest.py`: valid input must produce a full manifest whose URL points at the matching release and whose `sha256`/`size` match the asset; invalid device names, a `run_id` that disagrees with the tag, a tag belonging to another device, a missing timestamp, an invalid repository, a missing asset directory, multiple sysupgrade assets, and an invalid image name must all exit non-zero. The plugin trusts this manifest, so a generator that accepts bad input would push a wrong URL or checksum to devices.
 
 ### Adding / Updating a Device Config
 
@@ -163,11 +171,25 @@ Edit `script/immortalwrt-actions-diy1.sh` to add or remove third-party packages 
 | luci-theme-proton2025 | `ChesterGoodiny/luci-theme-proton2025` | Theme |
 | luci-theme-argon | `jerrykuku/luci-theme-argon` (v3.2.0) | Theme — feeds still ships 3.1.4; the tag tree replaces the feed package wholesale |
 | luci-app-run | `wukongdaily/luci-app-run` | Run utility |
-| luci-app-online-upgrade | `QC3284/luci-app-online-upgrade` (v2.0.0) | Online firmware upgrade — adapted for multi-device release list matching |
+| luci-app-online-upgrade | `QC3284/luci-app-online-upgrade` (v2.1.0) | Online firmware upgrade — reads the per-device manifest from `ota-channel`; check / download / flash only |
 
 > **OpenClash version policy**: never built from the feeds copy. Each build probes `PKG_VERSION` on both upstream `master` (stable) and `dev` (beta), force-replaces the package with the higher one, and fails the build when neither is reachable instead of silently falling back to the feeds version. The version actually used is recorded in `build-info.txt` inside the release assets and in the Actions run summary.
 
 > **Argon version policy**: never built from the feeds copy. Each build clones the upstream release tag (currently `v3.2.0`) and replaces `luci-theme-argon` in the feeds tree wholesale; a failed clone, an unexpected layout, or a `PKG_VERSION` mismatch fails the build. To move to a newer upstream release, update `ARGON_TAG` and `ARGON_EXPECTED_VER` in `script/immortalwrt-actions-diy1.sh`.
+
+### OTA Manifest (ota-channel)
+
+After a device builds successfully and its normal release is published, the workflow runs `script/gen-ota-manifest.py` and uploads `manifest-<device>.json` to the fixed `ota-channel` release:
+
+```text
+https://github.com/QC3284/immortalwrt-actions/releases/download/ota-channel/manifest-<device>.json
+```
+
+Fields: `schema` (currently 1), `device`, `tag`, `run_id`, `build_ts`, `image`, `url`, `sha256`, `size`. `tag` is the normal release tag, `url` points at its sysupgrade image, and `sha256`/`size` are computed directly from that image.
+
+The device-side plugin fetches only this fixed file — no Actions enumeration, release HTML scraping, or unauthenticated GitHub API calls (and therefore no 60-requests/hour limit). It compares `run_id` first (same value as the third field in `/etc/firmware-build-info` means the same build), falling back to the timestamp only when the local run id is missing.
+
+`ota-channel` is protected from the old-release cleanup by `releases_keep_keyword: ota-channel`. The workflow creates the release if missing and overwrites each device's manifest with `gh release upload --clobber`; the file name must match the device name the plugin derives.
 
 ### Custom uci-defaults Configuration
 
@@ -192,10 +214,9 @@ Automatically embedded as `files/etc/uci-defaults/99-custom.sh` during build and
 5. **luci-app-quickfile Detection**: If installed, auto-configures nginx UCI and restarts nginx; silently skipped otherwise
 6. **wget HSTS Initialization**: Creates `/root/.wget-hsts` if missing, preventing wget HTTPS download errors
 7. **luci-app-online-upgrade Detection**: If installed, automatically enables online firmware upgrade
-   - Checks GitHub Releases for new firmware matching the device via `online-upgrade.sh check`
-   - Auto-detects CN/overseas network via IP geolocation (forces download proxy on CN)
-   - Backs up configuration before upgrade, restores via `sysupgrade -f`
-   - Matches latest release tag by device name prefix — no manual tag configuration needed
+   - Reads the fixed `ota-channel` manifest via `online-upgrade.sh check` instead of scanning releases
+   - Verifies `size`, `sha256`, and `sysupgrade -T` after download, then flashes with `sysupgrade`
+   - Configuration retention is left to `sysupgrade` (kept by default, `-n` when disabled); no manual backup/restore
 
 ## Default Firmware Info (ImmortalWrt)
 

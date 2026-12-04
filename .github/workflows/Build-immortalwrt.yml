@@ -712,6 +712,34 @@ jobs:
           draft: false
           prerelease: false
 
+      - name: 发布 OTA 更新清单 (Publish OTA Manifest)
+        if: steps.compile.outputs.compile_completed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          DEVICE='${{ matrix.device }}'
+          TAG='${{ steps.success_release.outputs.release_tag }}'
+
+          python3 script/gen-ota-manifest.py \
+            --device "$DEVICE" \
+            --tag "$TAG" \
+            --run-id "${{ github.run_id }}" \
+            --repo "${{ github.repository }}" \
+            --asset-dir "${{ env.TARGET_DIR }}" \
+            --output "/tmp/manifest-$DEVICE.json"
+
+          # ota-channel 是固定 tag 的清单通道；插件只读取这个 Release，
+          # 不再搜索 Actions/HTML/API。清理步骤用 releases_keep_keyword 保留它。
+          if ! gh release view ota-channel --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release create ota-channel --repo "${{ github.repository }}" \
+              --title "OTA 更新清单" \
+              --notes "由 openwrt-actions 自动维护，供 luci-app-online-upgrade 读取。请勿删除。" \
+              || gh release view ota-channel --repo "${{ github.repository }}" >/dev/null
+          fi
+          gh release upload ota-channel "/tmp/manifest-$DEVICE.json" \
+            --repo "${{ github.repository }}" --clobber
+
   summarize:
     needs: [prepare, compile]
     if: always() && needs.prepare.result == 'success' && needs.prepare.outputs.skip != 'true' && needs.prepare.outputs.matrix != '[]'
@@ -795,5 +823,6 @@ jobs:
           # 4 个版本 (约 2 周)、磁盘约 14 GB; 曾设 20 (约 3.3 周/23 GB) 体积偏大。
           # 手动单设备构建同样占用该额度。失败草稿由上面的步骤单独清扫 (keep=1)。
           releases_keep_latest: 12
+          releases_keep_keyword: ota-channel
           prerelease_option: 'false'
           delete_tags: true
