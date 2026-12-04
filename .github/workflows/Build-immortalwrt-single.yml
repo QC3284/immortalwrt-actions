@@ -573,6 +573,8 @@ jobs:
 
           if ! gh release view ota-channel --repo "${{ github.repository }}" >/dev/null 2>&1; then
             gh release create ota-channel --repo "${{ github.repository }}" \
+              --latest=false \
+              --prerelease \
               --title "OTA 更新清单" \
               --notes "由 openwrt-actions 自动维护，供 luci-app-online-upgrade 读取。请勿删除。" \
               || gh release view ota-channel --repo "${{ github.repository }}" >/dev/null
