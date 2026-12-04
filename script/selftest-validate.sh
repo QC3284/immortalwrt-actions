@@ -239,6 +239,47 @@ echo "--- 失败草稿 Release 清理不变量 ---"
 check_keep_latest "$REPO_DIR/.github/workflows/Build-immortalwrt.yml" 1
 check_keep_latest "$REPO_DIR/.github/workflows/Build-immortalwrt-single.yml" 1
 
+# 不变量: 会创建正式 Release 的两个工作流都必须有正式 Release 清理步骤,
+# 且额度不超过上限。该动作 releases_keep_latest 默认 90, 一旦步骤被删或
+# 输入被漏掉, 仓库体积会无上限增长。
+check_formal_cleanup() { # $1=workflow 文件 $2=允许的最大保留额度
+  local file="$1" cap="$2" value
+  value=$(python3 - "$file" <<'PY'
+import sys
+
+lines = open(sys.argv[1], encoding="utf-8").read().splitlines()
+step, in_step, value = "", False, ""
+for line in lines:
+    if line.startswith("      - name:"):
+        if in_step and "清理旧正式" in step and value:
+            break
+        step, in_step, value = line.split("- name:", 1)[1].strip(), True, ""
+    elif in_step and line.lstrip().startswith("releases_keep_latest:"):
+        value = line.split("releases_keep_latest:", 1)[1].strip()
+if in_step and "清理旧正式" in step and value:
+    print(value)
+PY
+)
+  if [ -z "$value" ]; then
+    FAILED=$((FAILED + 1))
+    printf '  ❌ %-46s %s 内没有正式 Release 清理步骤\n' "正式 Release 保留额度 (不变量)" "$(basename "$file")"
+    return
+  fi
+  if [ "$value" -le "$cap" ]; then
+    PASSED=$((PASSED + 1))
+    printf '  ✅ %-46s %s: keep_latest=%s (≤%s)\n' "正式 Release 保留额度 (不变量)" "$(basename "$file")" "$value" "$cap"
+  else
+    FAILED=$((FAILED + 1))
+    printf '  ❌ %-46s %s: keep_latest=%s > %s → 仓库体积会失控\n' \
+      "正式 Release 保留额度 (不变量)" "$(basename "$file")" "$value" "$cap"
+  fi
+}
+
+echo
+echo "--- 正式 Release 清理不变量 ---"
+check_formal_cleanup "$REPO_DIR/.github/workflows/Build-immortalwrt.yml" 20
+check_formal_cleanup "$REPO_DIR/.github/workflows/Build-immortalwrt-single.yml" 20
+
 echo
 echo "--- 文件存在性步骤 (Validate Config Files) ---"
 build_mirror; run_step "$TMP/presence.sh"

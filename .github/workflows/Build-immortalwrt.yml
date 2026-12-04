@@ -782,6 +782,10 @@ jobs:
         with:
           gh_token: ${{ secrets.GITHUB_TOKEN }}
           delete_releases: true
-          releases_keep_latest: 20
+          # 保留额度是全仓库共享的, 不按设备分组: 三台设备每周两轮, 每轮 3 个
+          # 正式 Release (一轮约 3.6 GB, 单个 0.8~1.4 GB)。keep=12 约合每台
+          # 4 个版本 (约 2 周)、磁盘约 14 GB; 曾设 20 (约 3.3 周/23 GB) 体积偏大。
+          # 手动单设备构建同样占用该额度。失败草稿由上面的步骤单独清扫 (keep=1)。
+          releases_keep_latest: 12
           prerelease_option: 'false'
           delete_tags: true

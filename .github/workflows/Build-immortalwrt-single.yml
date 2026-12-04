@@ -559,3 +559,15 @@ jobs:
           releases_keep_latest: 1
           prerelease_option: 'true'
           delete_tags: true
+
+      # 正式 Release 与矩阵工作流共用全仓库保留额度 (keep=12): 手动构建后立即
+      # 回收最旧版本, 不必等下一次定时矩阵运行。只在编译成功时执行。
+      - name: 清理旧正式 Release (Clean Old Releases)
+        if: always() && steps.compile.outputs.compile_completed == 'true'
+        uses: ophub/delete-releases-workflows@185ead47518014ad09d25f358e70353483bdb22f
+        with:
+          gh_token: ${{ secrets.GITHUB_TOKEN }}
+          delete_releases: true
+          releases_keep_latest: 12
+          prerelease_option: 'false'
+          delete_tags: true
