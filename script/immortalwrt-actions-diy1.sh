@@ -103,7 +103,7 @@ fi
 
 # RUN 安装工具
 git clone --depth 1 https://github.com/wukongdaily/luci-app-run package/luci-app-run || { echo "警告: luci-app-run 克隆失败"; }
-# 在线升级 (v2.0.0 已适配本项目 multi-device releases)
+# 在线升级 (v2.1.0 读取 ota-channel 的设备清单)
 git clone --depth 1 https://github.com/QC3284/luci-app-online-upgrade package/luci-app-online-upgrade || { echo "警告: online-upgrade 克隆失败"; }
 
 exit 0
