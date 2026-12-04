@@ -95,7 +95,7 @@ run_step() { # $1=抽取出的脚本
 build_mirror() {
   rm -rf "$WD"
   mkdir -p "$WD"
-  cp -r "$CONFIG_SRC" "$WD/config"
+  cp -a "$CONFIG_SRC" "$WD/config"
 }
 mut() { # $1=类型 $2=设备名 (用数组接 glob, 避免引号包住通配符使其不展开)
   local files=("$WD/config/immortalwrt-mt798x/"immortalwrt-actions-*-"$2"-*.config)
