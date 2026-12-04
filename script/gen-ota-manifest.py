@@ -41,9 +41,11 @@ def main():
     if not args.tag.startswith(device + "-"):
         return fail(f"tag {args.tag} does not belong to {device}")
 
-    images = sorted(glob.glob(os.path.join(args.asset_dir, "*sysupgrade.bin")))
+    # 实际构建产物名为 *-sysupgrade_<YYYYMMDDHHMM>.bin；
+    # 用 *sysupgrade*.bin 兼容带时间戳与不带时间戳两种命名。
+    images = sorted(glob.glob(os.path.join(args.asset_dir, "*sysupgrade*.bin")))
     if len(images) != 1:
-        return fail(f"expected exactly one *sysupgrade.bin in {args.asset_dir}, got {len(images)}")
+        return fail(f"expected exactly one *sysupgrade*.bin in {args.asset_dir}, got {len(images)}")
     image_path = images[0]
     image = os.path.basename(image_path)
     if not re.fullmatch(r"[A-Za-z0-9._+-]+", image):

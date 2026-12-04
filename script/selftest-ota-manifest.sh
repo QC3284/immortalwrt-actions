@@ -43,12 +43,15 @@ expect_fail() {
 }
 
 mkdir -p "$TMP/assets"
-printf 'immortalwrt test image\n' > "$TMP/assets/immortalwrt-mediatek-filogic-glinet_gl-mt3000-squashfs-sysupgrade.bin"
+MAIN_IMAGE="immortalwrt-mediatek-filogic-glinet_gl-mt3000-squashfs-sysupgrade_202612050605.bin"
+printf 'immortalwrt test image\n' > "$TMP/assets/$MAIN_IMAGE"
+# initramfs 不含 sysupgrade，必须被忽略。
+printf 'initramfs image\n' > "$TMP/assets/immortalwrt-mediatek-filogic-glinet_gl-mt3000-initramfs-kernel_202612050605.bin"
 
 if gen "$TMP/manifest.json"; then
-  ok "合法输入生成清单"
+  ok "合法输入生成清单（带时间戳的 sysupgrade，忽略 initramfs）"
 else
-  bad "合法输入生成清单"
+  bad "合法输入生成清单（带时间戳的 sysupgrade，忽略 initramfs）"
 fi
 
 if python3 - "$TMP/manifest.json" <<'PY'
@@ -58,7 +61,7 @@ import sys
 path = sys.argv[1]
 with open(path, encoding='utf-8') as handle:
     data = json.load(handle)
-image = 'immortalwrt-mediatek-filogic-glinet_gl-mt3000-squashfs-sysupgrade.bin'
+image = 'immortalwrt-mediatek-filogic-glinet_gl-mt3000-squashfs-sysupgrade_202612050605.bin'
 assert data['schema'] == 1
 assert data['device'] == 'glinet_gl-mt3000'
 assert data['tag'] == 'glinet_gl-mt3000-202612050229-47378508737'
@@ -73,7 +76,7 @@ else
   bad "合法清单字段与 URL"
 fi
 
-if python3 - "$TMP/manifest.json" "$TMP/assets/immortalwrt-mediatek-filogic-glinet_gl-mt3000-squashfs-sysupgrade.bin" <<'PY'
+if python3 - "$TMP/manifest.json" "$TMP/assets/$MAIN_IMAGE" <<'PY'
 import hashlib
 import json
 import sys
@@ -103,7 +106,7 @@ printf 'second\n' > "$TMP/assets/second-sysupgrade.bin"
 expect_fail "多个 sysupgrade 资产" gen "$TMP/two-images.json"
 rm -f "$TMP/assets/second-sysupgrade.bin"
 
-rm -f "$TMP/assets/immortalwrt-mediatek-filogic-glinet_gl-mt3000-squashfs-sysupgrade.bin"
+rm -f "$TMP/assets/$MAIN_IMAGE" "$TMP/assets/immortalwrt-mediatek-filogic-glinet_gl-mt3000-initramfs-kernel_202612050605.bin"
 printf 'bad\n' > "$TMP/assets/bad name-sysupgrade.bin"
 expect_fail "非法镜像文件名" gen "$TMP/bad-image.json"
 
