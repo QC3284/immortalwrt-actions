@@ -89,8 +89,8 @@ Select `Build-immortalwrt-single.yml` → Run workflow in the Actions tab:
 │   ├── immortalwrt-url.txt                    # ImmortalWrt source repository URL
 │   └── old_configs/                           # Historical config archive
 └── script/
-    ├── immortalwrt-actions-diy1.sh   # Pre-feeds-update: clone third-party packages (OpenClash = upstream latest)
-    ├── immortalwrt-actions-diy2.sh   # Post-feeds-update: force-replace OpenClash (fails the build on error)
+    ├── immortalwrt-actions-diy1.sh   # Pre-feeds-update: clone third-party packages/themes (OpenClash = upstream latest)
+    ├── immortalwrt-actions-diy2.sh   # Post-feeds-update: force-replace OpenClash / Argon theme (fails the build on error)
     ├── immortalwrt-switch-branch.sh  # Switch source branch per device
     ├── setup-device.sh             # One-click device setup (naming/enable/branch/DIY)
     ├── selftest-validate.sh        # Self-test for the config validation steps (runs in CI)
@@ -121,7 +121,7 @@ Why it exists: when such a check breaks, the symptom is a false green — the pu
 
 - Run: `bash script/selftest-build-guards.sh` (the Validate workflow runs it automatically)
 
-It extracts the real scripts of the "generate build matrix" and "verify build artifacts" steps plus `immortalwrt-actions-diy2.sh` from the two build workflows and replays an 18-case matrix: empty enable list, some/all enabled devices missing configs, a healthy matrix, releases complete / one missing / logs only / other run_id, and OpenClash overlay success / version mismatch / missing overlay. Sentinels assert the key error strings are still present, so removing or renaming a guard cannot pass silently.
+It extracts the real scripts of the "generate build matrix" and "verify build artifacts" steps plus `immortalwrt-actions-diy2.sh` from the two build workflows and replays a 22-check matrix: empty enable list, some/all enabled devices missing configs, a healthy matrix, releases complete / one missing / logs only / other run_id, and OpenClash / Argon overlay success / version mismatch / missing overlay. Sentinels assert the key error strings are still present, so removing or renaming a guard cannot pass silently.
 
 The guards close three false-green paths: (1) enabled device without a config makes the matrix empty, so `compile` and `summarize` are both skipped and the whole run ends green in 0 seconds; (2) the build reports success but produced no output directory or no firmware files, and a Release is still created with only `bin.7z` and logs; (3) every device job succeeds yet a release is missing or has no firmware assets. (1) and (3) now exit with `::error::`, (2) fails during packaging, and (3) is cross-checked per device in `summarize`.
 
@@ -141,6 +141,8 @@ Delete or comment out the corresponding line in `config/immortalwrt-mt798x-enabl
 
 Edit `config/immortalwrt-diy-control.txt` to control whether DIY scripts run per device. Format: `<device> <true|false>`. Unlisted devices default to `true`.
 
+With DIY disabled, neither OpenClash nor the Argon theme is replaced; the firmware uses the feeds versions.
+
 Example — disable DIY for `glinet_gl-mt3600be`:
 
 ```
@@ -159,10 +161,13 @@ Edit `script/immortalwrt-actions-diy1.sh` to add or remove third-party packages 
 | luci-app-quickfile | `sbwml/luci-app-quickfile` | File manager |
 | luci-app-harbor-file | `destan19/luci-app-harbor-file` | File manager |
 | luci-theme-proton2025 | `ChesterGoodiny/luci-theme-proton2025` | Theme |
+| luci-theme-argon | `jerrykuku/luci-theme-argon` (v3.2.0) | Theme — feeds still ships 3.1.4; the tag tree replaces the feed package wholesale |
 | luci-app-run | `wukongdaily/luci-app-run` | Run utility |
 | luci-app-online-upgrade | `QC3284/luci-app-online-upgrade` (v2.0.0) | Online firmware upgrade — adapted for multi-device release list matching |
 
 > **OpenClash version policy**: never built from the feeds copy. Each build probes `PKG_VERSION` on both upstream `master` (stable) and `dev` (beta), force-replaces the package with the higher one, and fails the build when neither is reachable instead of silently falling back to the feeds version. The version actually used is recorded in `build-info.txt` inside the release assets and in the Actions run summary.
+
+> **Argon version policy**: never built from the feeds copy. Each build clones the upstream release tag (currently `v3.2.0`) and replaces `luci-theme-argon` in the feeds tree wholesale; a failed clone, an unexpected layout, or a `PKG_VERSION` mismatch fails the build. To move to a newer upstream release, update `ARGON_TAG` and `ARGON_EXPECTED_VER` in `script/immortalwrt-actions-diy1.sh`.
 
 ### Custom uci-defaults Configuration
 

@@ -88,8 +88,8 @@
 │   ├── immortalwrt-url.txt                    # ImmortalWrt 源码仓库地址
 │   └── old_configs/                           # 历史配置存档
 └── script/
-    ├── immortalwrt-actions-diy1.sh   # feeds update 前：克隆第三方插件 (OpenClash 取官方最新版)
-    ├── immortalwrt-actions-diy2.sh   # feeds update 后：强制替换 OpenClash (失败即中断)
+    ├── immortalwrt-actions-diy1.sh   # feeds update 前：克隆第三方插件与主题 (OpenClash 取官方最新版)
+    ├── immortalwrt-actions-diy2.sh   # feeds update 后：强制替换 OpenClash / Argon 主题 (失败即中断)
     ├── immortalwrt-switch-branch.sh  # 按机型切换源码分支
     ├── setup-device.sh             # 一键接入设备配置 (命名/启用/分支/DIY)
     ├── selftest-validate.sh        # 自测 Validate.yml 的配置校验步骤 (CI 中执行)
@@ -120,7 +120,7 @@
 
 - 运行：`bash script/selftest-build-guards.sh`（CI 的 Validate 工作流会自动执行）
 
-从两个 Build 工作流抽取「生成编译矩阵」「校验本次运行产物」以及 `immortalwrt-actions-diy2.sh` 的原文，跑 18 项场景：空启用列表、部分/全部启用设备缺配置、正常出矩阵、Release 齐全 / 少一台 / 只有日志 / 属其他 run_id、OpenClash 版本覆盖成功 / 版本不符 / 缺 overlay 源。另用哨兵断言关键错误文案仍在脚本里，防止护栏被删或改名后场景矩阵「无步骤可跑」而假绿。
+从两个 Build 工作流抽取「生成编译矩阵」「校验本次运行产物」以及 `immortalwrt-actions-diy2.sh` 的原文，跑 22 项检查：空启用列表、部分/全部启用设备缺配置、正常出矩阵、Release 齐全 / 少一台 / 只有日志 / 属其他 run_id、OpenClash 与 Argon 版本覆盖成功 / 版本不符 / 缺 overlay 源。另用哨兵断言关键错误文案仍在脚本里，防止护栏被删或改名后场景矩阵「无步骤可跑」而假绿。
 
 护栏要堵的正是三种静默成功：① 启用设备缺配置时矩阵为空，compile 与 summarize 都被 `if` 跳过，整次运行 0 秒结束且绿色；② 编译报成功但没有输出目录或没有固件文件，Release 仍会被创建（只挂 `bin.7z` 与日志）；③ 全部设备 job 成功但某台设备的 Release 缺失或没有固件资产。现在 ①③ 直接 `::error::` 退出，② 在打包阶段失败，③ 在 summarize 阶段逐台核对 run_id 与资产后缀。
 
@@ -140,6 +140,8 @@
 
 编辑 `config/immortalwrt-diy-control.txt` 可按设备控制是否执行 DIY 脚本（第三方插件注入）。格式：`<设备名> <true|false>`。未列出的设备默认启用。
 
+关闭 DIY 时不会执行 OpenClash / Argon 主题替换，固件使用 feeds 自带版本。
+
 例如禁用 `glinet_gl-mt3600be` 的 DIY：
 
 ```
@@ -158,10 +160,13 @@ glinet_gl-mt3600be false
 | luci-app-quickfile | `sbwml/luci-app-quickfile` | 文件管理 |
 | luci-app-harbor-file | `destan19/luci-app-harbor-file` | 文件管理 |
 | luci-theme-proton2025 | `ChesterGoodiny/luci-theme-proton2025` | 主题 |
+| luci-theme-argon | `jerrykuku/luci-theme-argon` (v3.2.0) | 主题——feed 仍为 3.1.4，按 tag 拷出后整目录替换 |
 | luci-app-run | `wukongdaily/luci-app-run` | 运行工具 |
 | luci-app-online-upgrade | `QC3284/luci-app-online-upgrade` (v2.0.0) | 固件在线升级——已适配本项目多设备 Release 列表匹配 |
 
 > **OpenClash 版本策略**：不随 feeds 自带版本编译。每次构建分别探测上游 `master`（稳定）与 `dev`（测试）两条线的 `PKG_VERSION`，取更高者强制替换；两条线都取不到时构建直接失败，不会静默回退到 feeds 旧版。实际使用的版本会写入 Release 资产中的 `build-info.txt` 与 Actions 运行摘要。
+
+> **Argon 版本策略**：不随 feeds 自带版本编译。构建时克隆上游 release tag（当前 `v3.2.0`）并整目录替换 feeds 中的 `luci-theme-argon`；克隆失败、目录结构异常或 `PKG_VERSION` 与预期不符时构建直接失败。上游发新 release 后，修改 `script/immortalwrt-actions-diy1.sh` 中的 `ARGON_TAG` 与 `ARGON_EXPECTED_VER` 即可升级。
 
 ### 自定义 uci-defaults 配置
 

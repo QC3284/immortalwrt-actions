@@ -165,6 +165,8 @@ require_text "$TMP/verify.sh" "在本次运行中没有 Release" "Release 缺失
 require_text "$WF_SINGLE" "拒绝发布空 Release" "单设备工作流空产物护栏"
 require_text "$DIY2" "拒绝静默回退" "OpenClash 硬失败护栏"
 require_text "$REPO_DIR/script/immortalwrt-actions-diy1.sh" "probe_openclash_version" "OpenClash 版本探测"
+require_text "$DIY2" "未成功克隆 Argon" "Argon 硬失败护栏"
+require_text "$REPO_DIR/script/immortalwrt-actions-diy1.sh" "ARGON_TAG" "Argon 版本锁定"
 
 render_workspace "$TMP/matrix.sh" "$WD" "$TMP/matrix-run.sh" || exit 1
 
@@ -256,29 +258,42 @@ verify_scenario "Release 属其他 run_id -> 失败" wrongrun 1 "没有 Release"
 
 echo
 echo "--- OpenClash 强制替换 (diy2.sh) ---"
-mkdir -p "$TMP/feeds/luci/applications/luci-app-openclash"
+mkdir -p "$TMP/feeds/luci/applications/luci-app-openclash" "$TMP/feeds/luci/themes/luci-theme-argon"
 cp "$DIY2" "$TMP/diy2.sh"
 printf 'PKG_VERSION:=0.46.000\n' > "$TMP/feeds/luci/applications/luci-app-openclash/Makefile"
+printf 'PKG_VERSION:=3.1.4\n' > "$TMP/feeds/luci/themes/luci-theme-argon/Makefile"
 
 reset_diy2() {
   rm -rf "$TMP/p-temp"
-  mkdir -p "$TMP/p-temp/clash/luci-app-openclash"
+  mkdir -p "$TMP/p-temp/clash/luci-app-openclash" "$TMP/p-temp/argon"
   printf 'PKG_VERSION:=0.48.016\n' > "$TMP/p-temp/clash/luci-app-openclash/Makefile"
+  printf 'PKG_VERSION:=3.2.0\n' > "$TMP/p-temp/argon/Makefile"
 }
 
 reset_diy2
-OPENCLASH_VERSION=0.48.016 run_step "$TMP" "$TMP/diy2.sh"
+OPENCLASH_VERSION=0.48.016 ARGON_VERSION=3.2.0 run_step "$TMP" "$TMP/diy2.sh"
 if grep -qx 'PKG_VERSION:=0.48.016' "$TMP/feeds/luci/applications/luci-app-openclash/Makefile"; then :; else LAST_RC=9; fi
+if grep -qx 'PKG_VERSION:=3.2.0' "$TMP/feeds/luci/themes/luci-theme-argon/Makefile"; then :; else LAST_RC=9; fi
 scenario "官方版本覆盖 feeds 旧版 -> 成功" 0 "已强制替换"
 
 reset_diy2
 printf 'PKG_VERSION:=0.47.001\n' > "$TMP/p-temp/clash/luci-app-openclash/Makefile"
-OPENCLASH_VERSION=0.48.016 run_step "$TMP" "$TMP/diy2.sh"
+OPENCLASH_VERSION=0.48.016 ARGON_VERSION=3.2.0 run_step "$TMP" "$TMP/diy2.sh"
 scenario "替换后版本与探测版本不一致 -> 失败" 1 "不一致"
 
 rm -rf "$TMP/p-temp"
-OPENCLASH_VERSION=0.48.016 run_step "$TMP" "$TMP/diy2.sh"
+OPENCLASH_VERSION=0.48.016 ARGON_VERSION=3.2.0 run_step "$TMP" "$TMP/diy2.sh"
 scenario "缺 overlay 源 -> 硬失败(不再警告跳过)" 1 "拒绝静默回退"
+
+reset_diy2
+rm -rf "$TMP/p-temp/argon"
+OPENCLASH_VERSION=0.48.016 ARGON_VERSION=3.2.0 run_step "$TMP" "$TMP/diy2.sh"
+scenario "Argon 缺 overlay 源 -> 硬失败" 1 "未成功克隆 Argon"
+
+reset_diy2
+printf 'PKG_VERSION:=3.1.9\n' > "$TMP/p-temp/argon/Makefile"
+OPENCLASH_VERSION=0.48.016 ARGON_VERSION=3.2.0 run_step "$TMP" "$TMP/diy2.sh"
+scenario "Argon 替换后版本与 diy1 不一致 -> 失败" 1 "与 diy1 探测版本"
 
 echo
 if [ "$FAILED" -eq 0 ]; then

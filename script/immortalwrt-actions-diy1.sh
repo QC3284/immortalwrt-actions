@@ -75,6 +75,32 @@ git clone --depth 1 https://github.com/sbwml/luci-app-quickfile package/quickfil
 git clone --depth 1 https://github.com/destan19/luci-app-harbor-file package/harbor-file || { echo "警告: harbor-file 克隆失败"; }
 # proton2025 主题
 git clone --depth 1 https://github.com/ChesterGoodiny/luci-theme-proton2025 package/luci-theme-proton2025 || { echo "警告: proton2025 克隆失败"; }
+
+# ---------------- Argon 主题：固定上游最新 release ----------------
+# immortalwrt/luci feed 的 luci-theme-argon 仍停留在 3.1.4，上游已发布 3.2.0
+# (2026-11-24)。这里按 tag 克隆并裁剪非编译内容，由 diy2.sh 在 feeds update 后
+# 整目录替换 feed 旧版；克隆失败或 PKG_VERSION 与预期不符都硬失败。
+ARGON_REPO="https://github.com/jerrykuku/luci-theme-argon"
+ARGON_TAG="v3.2.0"
+ARGON_EXPECTED_VER="3.2.0"
+rm -rf p-temp/argon
+git clone --depth 1 --single-branch --branch "$ARGON_TAG" "$ARGON_REPO" p-temp/argon >/dev/null 2>&1 || {
+  echo "错误: Argon 主题 ($ARGON_TAG) 克隆失败"
+  exit 1
+}
+# 丢弃与主题包编译无关的体积内容（Screenshots 演示视频等）
+rm -rf p-temp/argon/.git p-temp/argon/.github p-temp/argon/Screenshots \
+  p-temp/argon/docs p-temp/argon/tests p-temp/argon/tools
+ARGON_VER=$(sed -n 's/^PKG_VERSION:=//p' p-temp/argon/Makefile 2>/dev/null | head -n 1)
+if [ "$ARGON_VER" != "$ARGON_EXPECTED_VER" ]; then
+  echo "错误: Argon $ARGON_TAG 的 PKG_VERSION ('$ARGON_VER') 与预期 ($ARGON_EXPECTED_VER) 不一致"
+  exit 1
+fi
+echo "Argon: 已克隆 $ARGON_TAG (PKG_VERSION=$ARGON_VER)"
+if [ -n "${GITHUB_ENV:-}" ]; then
+  echo "ARGON_VERSION=$ARGON_VER" >> "$GITHUB_ENV"
+fi
+
 # RUN 安装工具
 git clone --depth 1 https://github.com/wukongdaily/luci-app-run package/luci-app-run || { echo "警告: luci-app-run 克隆失败"; }
 # 在线升级 (v2.0.0 已适配本项目 multi-device releases)

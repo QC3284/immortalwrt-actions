@@ -476,6 +476,13 @@ jobs:
             OPENCLASH_INFO="未编入本设备固件 (CONFIG_PACKAGE_luci-app-openclash 未启用)"
           fi
 
+          # Argon 主题若被选入则记录实际替换到的上游版本
+          if grep -qx 'CONFIG_PACKAGE_luci-theme-argon=y' .config 2>/dev/null; then
+            ARGON_INFO="${ARGON_VERSION:-feeds 默认版本}"
+          else
+            ARGON_INFO="未编入本设备固件 (CONFIG_PACKAGE_luci-theme-argon 未启用)"
+          fi
+
           cat > ${{ env.TARGET_DIR }}/build-info.txt << EOF
           Image Builder Info
           ==========================================
@@ -487,6 +494,7 @@ jobs:
           Source Branch: ${{ env.BUILD_BRANCH }}
           Source Commit: ${SOURCE_COMMIT}
           OpenClash:     ${OPENCLASH_INFO}
+          Argon:         ${ARGON_INFO}
           GitHub Repo:   ${{ github.repository }}
           EOF
           echo "build-info.txt 已生成"
