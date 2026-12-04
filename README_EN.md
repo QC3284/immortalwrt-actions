@@ -115,7 +115,7 @@ The script: extracts the device name from `.config` → copies it as `chip-devic
 
 - Run: `bash script/selftest-validate.sh` (the Validate workflow runs it automatically)
 
-It extracts the config-validation steps' scripts verbatim from `.github/workflows/Validate.yml` (reusing the exact code CI runs) and replays a 17-case matrix in a temporary mirror directory, asserting exit codes and the number of ❌ messages: empty enable list, unknown device, path-traversal bypass, uppercase device name, missing config for an enabled device, empty config directory, trailing comments/whitespace, duplicate lines, missing required files.
+It extracts the config-validation steps' scripts verbatim from `.github/workflows/Validate.yml` (reusing the exact code CI runs) and replays a 19-case matrix in a temporary mirror directory, asserting exit codes and the number of ❌ messages: empty enable list, unknown device, path-traversal bypass, uppercase device name, missing config for an enabled device, empty config directory, trailing comments/whitespace, duplicate lines, missing required files, plus invariants for both formal-Release cleanup steps (`keep_latest` quota and the `ota-channel` keep keyword).
 
 Why it exists: when such a check breaks, the symptom is a false green — the push passes, scheduled builds silently skip devices, and it surfaces weeks later (as in `e70cbc5`, where a failed build was reported green). A green CI run alone cannot distinguish "the guard works" from "the guard was removed".
 
