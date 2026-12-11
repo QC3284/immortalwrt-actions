@@ -95,6 +95,41 @@ else
   bad "合法清单大小与 sha256"
 fi
 
+# konka_komi-a31 的 sysupgrade 产物是 FIT 镜像 .itb，不是 .bin。
+ITB_DIR="$TMP/itb-assets"
+ITB_IMAGE="immortalwrt-mediatek-filogic-konka_komi-a31-squashfs-sysupgrade_202612100243.itb"
+mkdir -p "$ITB_DIR"
+printf 'konka fit image\n' > "$ITB_DIR/$ITB_IMAGE"
+
+if python3 "$GEN" \
+  --device konka_komi-a31 \
+  --tag konka_komi-a31-202612100244-48347893404 \
+  --run-id 48347893404 \
+  --repo QC3284/immortalwrt-actions \
+  --asset-dir "$ITB_DIR" \
+  --output "$TMP/manifest-itb.json"; then
+  ok "合法输入生成清单（.itb sysupgrade）"
+else
+  bad "合法输入生成清单（.itb sysupgrade）"
+fi
+
+if python3 - "$TMP/manifest-itb.json" "$ITB_IMAGE" <<'PY'
+import json
+import sys
+
+manifest, image = sys.argv[1], sys.argv[2]
+with open(manifest, encoding='utf-8') as handle:
+    data = json.load(handle)
+assert data['device'] == 'konka_komi-a31'
+assert data['image'] == image
+assert data['url'].endswith('/' + image)
+PY
+then
+  ok ".itb 清单字段与 URL"
+else
+  bad ".itb 清单字段与 URL"
+fi
+
 expect_fail "非法设备名" gen "$TMP/bad-device.json" --device '../escape'
 expect_fail "run_id 与 tag 不一致" gen "$TMP/bad-run.json" --run-id 1
 expect_fail "tag 不属于设备" gen "$TMP/bad-tag.json" --tag other-202612050229-47378508737
@@ -105,6 +140,11 @@ expect_fail "资产目录不存在" gen "$TMP/bad-dir.json" --asset-dir "$TMP/mi
 printf 'second\n' > "$TMP/assets/second-sysupgrade.bin"
 expect_fail "多个 sysupgrade 资产" gen "$TMP/two-images.json"
 rm -f "$TMP/assets/second-sysupgrade.bin"
+
+# 同一目录同时出现 .bin 与 .itb 时不能静默挑一个。
+printf 'second\n' > "$TMP/assets/second-sysupgrade.itb"
+expect_fail "跨扩展名多个 sysupgrade 资产" gen "$TMP/two-extensions.json"
+rm -f "$TMP/assets/second-sysupgrade.itb"
 
 rm -f "$TMP/assets/$MAIN_IMAGE" "$TMP/assets/immortalwrt-mediatek-filogic-glinet_gl-mt3000-initramfs-kernel_202612050605.bin"
 printf 'bad\n' > "$TMP/assets/bad name-sysupgrade.bin"

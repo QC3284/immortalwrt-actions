@@ -131,7 +131,7 @@ The guards close three false-green paths: (1) enabled device without a config ma
 
 - Run: `bash script/selftest-ota-manifest.sh` (the Validate workflow runs it automatically)
 
-Runs 11 checks against `script/gen-ota-manifest.py`: valid input must produce a full manifest whose URL points at the matching release and whose `sha256`/`size` match the asset; invalid device names, a `run_id` that disagrees with the tag, a tag belonging to another device, a missing timestamp, an invalid repository, a missing asset directory, multiple sysupgrade assets, and an invalid image name must all exit non-zero. The plugin trusts this manifest, so a generator that accepts bad input would push a wrong URL or checksum to devices.
+Runs 14 checks against `script/gen-ota-manifest.py`: valid input (both `.bin` and `.itb` sysupgrade images) must produce a full manifest whose URL points at the matching release and whose `sha256`/`size` match the asset; invalid device names, a `run_id` that disagrees with the tag, a tag belonging to another device, a missing timestamp, an invalid repository, a missing asset directory, multiple sysupgrade assets (including mixed `.bin`/`.itb`), and an invalid image name must all exit non-zero. The plugin trusts this manifest, so a generator that accepts bad input would push a wrong URL or checksum to devices.
 
 ### Adding / Updating a Device Config
 

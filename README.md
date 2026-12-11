@@ -130,7 +130,7 @@
 
 - 运行：`bash script/selftest-ota-manifest.sh`（CI 的 Validate 工作流会自动执行）
 
-对 `script/gen-ota-manifest.py` 跑 11 项检查：合法输入必须产出字段齐全、URL 指向对应 Release、`sha256`/`size` 与资产一致的 JSON；非法设备名、`run_id` 与 tag 不一致、tag 不属于该设备、缺少时间戳、仓库名不合法、资产目录不存在、多个 sysupgrade 资产、非法镜像文件名都必须非 0 退出。插件只相信这份清单，生成器一旦放行非法值，错误地址或校验值会直接推到设备端。
+对 `script/gen-ota-manifest.py` 跑 14 项检查：合法输入（`.bin` 与 `.itb` 两种 sysupgrade 产物）必须产出字段齐全、URL 指向对应 Release、`sha256`/`size` 与资产一致的 JSON；非法设备名、`run_id` 与 tag 不一致、tag 不属于该设备、缺少时间戳、仓库名不合法、资产目录不存在、多个 sysupgrade 资产（含 `.bin`/`.itb` 跨扩展名并存）、非法镜像文件名都必须非 0 退出。插件只相信这份清单，生成器一旦放行非法值，错误地址或校验值会直接推到设备端。
 
 ### 新增/更新设备配置
 

@@ -528,7 +528,7 @@ jobs:
           **Config**  \`$(basename "${{ env.CONFIG_FILE }}")\`
 
           ### 📦 Attached Files
-          - **`*sysupgrade.bin` / `*factory.img`** — Firmware images
+          - **`*sysupgrade.bin` / `*sysupgrade.itb` / `*factory.img`** — Firmware images
           - **`*preloader.bin` / `*bl31-uboot.fip`** — Bootloader files (if applicable)
           - **`bin.*.7z`** — Full build directory archive
           - **`sha256sums.txt`** — SHA256 checksums for all firmware files

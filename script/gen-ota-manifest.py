@@ -41,11 +41,18 @@ def main():
     if not args.tag.startswith(device + "-"):
         return fail(f"tag {args.tag} does not belong to {device}")
 
-    # 实际构建产物名为 *-sysupgrade_<YYYYMMDDHHMM>.bin；
-    # 用 *sysupgrade*.bin 兼容带时间戳与不带时间戳两种命名。
-    images = sorted(glob.glob(os.path.join(args.asset_dir, "*sysupgrade*.bin")))
+    # 实际构建产物名为 *-sysupgrade_<YYYYMMDDHHMM>.bin 或 .itb（如 konka_komi-a31
+    # 的 FIT 镜像）；用 *sysupgrade* 兼容带时间戳与不带时间戳两种命名，再按后缀过滤，
+    # 避免 .bin 与 .itb 并存时静默挑中其中一个。
+    images = sorted(
+        path
+        for path in glob.glob(os.path.join(args.asset_dir, "*sysupgrade*"))
+        if os.path.isfile(path) and os.path.splitext(path)[1] in (".bin", ".itb")
+    )
     if len(images) != 1:
-        return fail(f"expected exactly one *sysupgrade*.bin in {args.asset_dir}, got {len(images)}")
+        return fail(
+            f"expected exactly one *sysupgrade*.{{bin,itb}} in {args.asset_dir}, got {len(images)}"
+        )
     image_path = images[0]
     image = os.path.basename(image_path)
     if not re.fullmatch(r"[A-Za-z0-9._+-]+", image):
